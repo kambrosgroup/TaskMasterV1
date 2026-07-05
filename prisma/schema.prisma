@@ -52,6 +52,21 @@ enum PaymentStatus {
   FAILED
 }
 
+enum CreditTransactionType {
+  REFUND
+  BONUS
+  COMPENSATION
+  PAYMENT
+  ADJUSTMENT
+}
+
+enum CreditStatus {
+  ACTIVE
+  EXPIRED
+  USED
+  VOIDED
+}
+
 enum TaskCategory {
   DEMAND_GEN
   CREATIVE
@@ -132,6 +147,7 @@ model User {
   qaLogs         QaExecutionLog[] @relation("QaLogReviewer")
   ownedPods      Pod[]      @relation("PodOwner")
   feedback       ClientFeedback[]
+  credits        Credit[]
 
   @@map("users")
 }
@@ -154,6 +170,8 @@ model Outcome {
   tasks          Task[]
   feedback       ClientFeedback[]
   performance    OutcomePerformance?
+  priceConfig    PriceConfig?
+  aiPrompts      AiPrompt[]
 
   @@map("outcomes")
 }
@@ -239,8 +257,100 @@ model Payment {
   // Relations
   subscription         Subscription  @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
   task                 Task?         @relation(fields: [taskId], references: [id])
+  credits              Credit[]
 
   @@map("payments")
+}
+
+model Credit {
+  id          String                @id @default(cuid())
+  userId      String
+  paymentId   String?
+  amount      Decimal               @db.Decimal(10, 2)
+  balance     Decimal               @db.Decimal(10, 2)
+  type        CreditTransactionType
+  status      CreditStatus          @default(ACTIVE)
+  reason      String                @db.Text
+  expiresAt   DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  // Relations
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment     Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([expiresAt])
+  @@map("credits")
+}
+
+model PriceConfig {
+  id            String   @id @default(cuid())
+  outcomeId     String   @unique
+  basePrice     Decimal  @db.Decimal(10, 2)
+  minPrice      Decimal  @db.Decimal(10, 2)
+  maxPrice      Decimal  @db.Decimal(10, 2)
+  demandMultiplier Decimal @default(1.0) @db.Decimal(5, 2)
+  complexityMultiplier Decimal @default(1.0) @db.Decimal(5, 2)
+  urgencyMultiplier Decimal @default(1.0) @db.Decimal(5, 2)
+  rules         Json?
+  isDynamic     Boolean  @default(false)
+  updatedBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  outcome       Outcome  @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+
+  @@map("price_configs")
+}
+
+model AiPrompt {
+  id            String   @id @default(cuid())
+  outcomeId     String?
+  category      String
+  taskType      String
+  version       Int      @default(1)
+  systemPrompt  String   @db.Text
+  userPromptTemplate String @db.Text
+  model         String   @default("gpt-4o")
+  temperature   Float    @default(0.5)
+  maxTokens     Int      @default(2000)
+  responseFormat String? @db.Text
+  successRate   Float?
+  avgRating     Float?
+  usageCount    Int      @default(0)
+  isActive      Boolean  @default(true)
+  parentId      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  outcome       Outcome? @relation(fields: [outcomeId], references: [id], onDelete: SetNull)
+  parent        AiPrompt? @relation("PromptEvolution", fields: [parentId], references: [id])
+  children      AiPrompt[] @relation("PromptEvolution")
+  feedback      PromptFeedback[]
+
+  @@index([category, taskType, isActive])
+  @@index([outcomeId, isActive])
+  @@map("ai_prompts")
+}
+
+model PromptFeedback {
+  id          String   @id @default(cuid())
+  promptId    String
+  taskId      String?
+  rating      Int?
+  wasHelpful  Boolean?
+  suggestions String?  @db.Text
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  prompt      AiPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@index([promptId])
+  @@map("prompt_feedback")
 }
 
 // ─────────────────────────────────────────────────────────────

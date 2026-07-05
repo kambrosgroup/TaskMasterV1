@@ -1,6 +1,7 @@
 import { Resend } from "resend";
+import { env, IS_TEST } from "./env";
 
-const resend = new Resend(process.env.RESEND_API_KEY || "");
+const resend = new Resend(env.RESEND_API_KEY);
 
 export async function sendEmail({
   to,
@@ -13,14 +14,14 @@ export async function sendEmail({
   html: string;
   text?: string;
 }) {
-  if (!process.env.RESEND_API_KEY) {
-    console.warn("Resend API key not configured. Email not sent:", { to, subject });
+  if (IS_TEST) {
+    console.warn("[test] Email mocked:", { to, subject });
     return { id: "mock-email-id", mocked: true };
   }
 
   try {
     const { data, error } = await resend.emails.send({
-      from: process.env.EMAIL_FROM || "Task Master <noreply@taskmaster.com>",
+      from: env.EMAIL_FROM,
       to: Array.isArray(to) ? to : [to],
       subject,
       html,

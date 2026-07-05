@@ -1,8 +1,12 @@
 import { prisma } from "@/lib/prisma";
-import { generateAiDraft, generateAiAssist, generateAiResearch, TaskCategoryForAI } from "@/lib/openai";
+import openai from "@/lib/openai";
 import { addJob } from "@/lib/queue";
 import { TaskCategory, TaskStatus } from "@/generated/prisma";
 import type { Prisma } from "@/generated/prisma";
+import { selectPrompt, renderPromptTemplate, recordPromptFeedback, type TaskType } from "./ai-prompts";
+import { APP_URL } from "@/lib/env";
+
+export type TaskCategoryForAI = "demand_gen" | "creative" | "fin_ops" | "legal" | "rev_ops" | "other";
 
 export function mapCategoryToAiCategory(category: TaskCategory): TaskCategoryForAI {
   const mapping: Record<TaskCategory, TaskCategoryForAI> = {
@@ -14,6 +18,41 @@ export function mapCategoryToAiCategory(category: TaskCategory): TaskCategoryFor
     [TaskCategory.OTHER]: "other",
   };
   return mapping[category];
+}
+
+async function callAiWithPrompt(
+  taskType: TaskType,
+  category: string,
+  outcomeId: string | undefined,
+  variables: Record<string, unknown>
+) {
+  const prompt = await selectPrompt({ category, taskType, outcomeId });
+
+  const userContent = renderPromptTemplate(prompt.userPromptTemplate, variables);
+
+  const response = await openai.chat.completions.create({
+    model: prompt.model,
+    messages: [
+      { role: "system", content: prompt.systemPrompt },
+      { role: "user", content: userContent },
+    ],
+    temperature: prompt.temperature,
+    max_tokens: prompt.maxTokens,
+    response_format: prompt.responseFormat ? { type: "json_object" } : undefined,
+  });
+
+  const content = response.choices[0]?.message?.content || "";
+  const usage = response.usage ? JSON.parse(JSON.stringify(response.usage)) : undefined;
+
+  // Record lightweight feedback signal (used) so the prompt engine can evolve.
+  await recordPromptFeedback({
+    promptId: prompt.id,
+    rating: undefined,
+    wasHelpful: undefined,
+    metadata: { taskType, category, outcomeId, usage },
+  }).catch((err) => console.error("Failed to record prompt feedback:", err));
+
+  return { content, usage, promptId: prompt.id };
 }
 
 export async function routeTask(taskId: string) {
@@ -67,7 +106,7 @@ async function handleDemandGenCreativePath(
     data: { status: TaskStatus.AI_PROCESSING },
   });
 
-  const aiResult = await generateAiDraft(aiCategory, context);
+  const aiResult = await callAiWithPrompt("draft", aiCategory, task.outcomeId ?? undefined, context);
 
   await prisma.task.update({
     where: { id: task.id },
@@ -75,6 +114,7 @@ async function handleDemandGenCreativePath(
       aiSuggestions: {
         draft: aiResult.content,
         usage: aiResult.usage,
+        promptId: aiResult.promptId,
         generatedAt: new Date().toISOString(),
       },
       status: TaskStatus.AWAITING_REVIEW,
@@ -89,7 +129,7 @@ async function handleDemandGenCreativePath(
       taskName: task.outcome.name,
       taskId: task.id,
       slaDeadline: task.slaDeadline.toISOString(),
-      appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      appUrl: APP_URL,
     },
   });
 
@@ -115,7 +155,7 @@ async function handleFinOpsLegalPath(
       taskName: task.outcome.name,
       taskId: task.id,
       slaDeadline: task.slaDeadline.toISOString(),
-      appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      appUrl: APP_URL,
     },
   });
 
@@ -133,7 +173,7 @@ async function handleRevOpsOtherPath(
     data: { status: TaskStatus.AI_PROCESSING },
   });
 
-  const aiResult = await generateAiResearch(aiCategory, context);
+  const aiResult = await callAiWithPrompt("research", aiCategory, task.outcomeId ?? undefined, context);
 
   await prisma.task.update({
     where: { id: task.id },
@@ -141,6 +181,7 @@ async function handleRevOpsOtherPath(
       aiSuggestions: {
         research: aiResult.content,
         usage: aiResult.usage,
+        promptId: aiResult.promptId,
         generatedAt: new Date().toISOString(),
       },
       status: TaskStatus.IN_PROGRESS,
@@ -155,7 +196,7 @@ async function handleRevOpsOtherPath(
       taskName: task.outcome.name,
       taskId: task.id,
       slaDeadline: task.slaDeadline.toISOString(),
-      appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      appUrl: APP_URL,
     },
   });
 
@@ -180,7 +221,10 @@ export async function runAiAssistForTask(taskId: string, humanWork: string) {
     requiredFields: task.outcome.requiredFields,
   };
 
-  const aiResult = await generateAiAssist(aiCategory, humanWork, context);
+  const aiResult = await callAiWithPrompt("assist", aiCategory, task.outcomeId ?? undefined, {
+    ...context,
+    humanWork,
+  });
 
   await prisma.task.update({
     where: { id: task.id },
@@ -189,6 +233,7 @@ export async function runAiAssistForTask(taskId: string, humanWork: string) {
         ...((task.aiSuggestions ?? {}) as Record<string, unknown>),
         assist: aiResult.content,
         usage: aiResult.usage,
+        promptId: aiResult.promptId,
         generatedAt: new Date().toISOString(),
       } as Prisma.InputJsonValue,
     },

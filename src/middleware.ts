@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig, roleRoutes, type UserRole } from "@/lib/auth.config";
+import { applySecurityHeaders } from "@/lib/security";
 
 const { auth } = NextAuth(authConfig);
 
@@ -11,30 +12,33 @@ export default auth((req) => {
 
   const isAuthPage = nextUrl.pathname.startsWith("/login") || nextUrl.pathname === "/";
   const isApiAuthRoute = nextUrl.pathname.startsWith("/api/auth");
+  const isHealthRoute = nextUrl.pathname === "/api/health";
 
-  if (isApiAuthRoute) {
-    return NextResponse.next();
+  if (isApiAuthRoute || isHealthRoute) {
+    return applySecurityHeaders(NextResponse.next());
   }
+
+  let response: NextResponse;
 
   if (!isLoggedIn && !isAuthPage) {
-    return NextResponse.redirect(new URL("/login", nextUrl));
-  }
-
-  if (isLoggedIn && isAuthPage) {
-    return NextResponse.redirect(new URL("/dashboard", nextUrl));
-  }
-
-  // Role-based access check for protected routes
-  if (isLoggedIn && userRole) {
+    response = NextResponse.redirect(new URL("/login", nextUrl));
+  } else if (isLoggedIn && isAuthPage) {
+    response = NextResponse.redirect(new URL("/dashboard", nextUrl));
+  } else if (isLoggedIn && userRole) {
+    // Role-based access check for protected routes
     const allowedPaths = roleRoutes[userRole] || [];
     const hasAccess = allowedPaths.some((path) => nextUrl.pathname.startsWith(path));
 
     if (!hasAccess && nextUrl.pathname !== "/dashboard" && nextUrl.pathname !== "/api/user") {
-      return NextResponse.redirect(new URL("/dashboard", nextUrl));
+      response = NextResponse.redirect(new URL("/dashboard", nextUrl));
+    } else {
+      response = NextResponse.next();
     }
+  } else {
+    response = NextResponse.next();
   }
 
-  return NextResponse.next();
+  return applySecurityHeaders(response);
 });
 
 export const config = {

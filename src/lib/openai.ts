@@ -1,7 +1,11 @@
 import OpenAI from "openai";
+import { env } from "./env";
 
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
+  apiKey: env.OPENAI_API_KEY,
+  organization: env.OPENAI_ORG_ID,
+  timeout: 30000,
+  maxRetries: 3,
 });
 
 export type TaskCategoryForAI = "demand_gen" | "creative" | "fin_ops" | "legal" | "rev_ops" | "other";

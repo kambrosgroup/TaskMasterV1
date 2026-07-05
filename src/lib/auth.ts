@@ -6,6 +6,7 @@ import { z } from "zod";
 import { prisma } from "./prisma";
 import { UserRole } from "@/generated/prisma";
 import { authConfig } from "./auth.config";
+import { env } from "./env";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -20,7 +21,7 @@ export const {
 } = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(prisma),
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: env.SESSION_MAX_AGE_SECONDS },
   providers: [
     Credentials({
       name: "credentials",

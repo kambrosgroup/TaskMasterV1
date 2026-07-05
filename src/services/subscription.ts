@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { assignPodToTask, incrementPodLoad } from "./pod-assignment";
 import { addJob } from "@/lib/queue";
 import { calculateSlaDeadline } from "@/lib/utils";
+import { getCurrentPriceForOutcome } from "./pricing";
+import { APP_URL } from "@/lib/env";
 import { TaskStatus, SubscriptionStatus, PaymentStatus } from "@/generated/prisma";
 
 export async function createSubscriptionAndTask({
@@ -32,11 +34,14 @@ export async function createSubscriptionAndTask({
       },
     });
 
+    // Compute dynamic price for this subscription/task
+    const dynamicPrice = await getCurrentPriceForOutcome(outcomeId, tx);
+
     // Create initial payment record (held)
     await tx.payment.create({
       data: {
         subscriptionId: subscription.id,
-        amount: outcome.price,
+        amount: dynamicPrice,
         status: PaymentStatus.HELD,
       },
     });
@@ -90,12 +95,12 @@ export async function activateSubscription(subscriptionId: string) {
   await addJob("notifications", "notify-client", {
     userId: subscription.userId,
     eventTrigger: "subscription_created",
-    variables: {
-      outcomeName: subscription.outcome.name,
-      price: `$${subscription.outcome.price}`,
-      slaDays: subscription.outcome.slaDays,
-      appUrl: process.env.NEXT_PUBLIC_APP_URL,
-    },
+      variables: {
+        outcomeName: subscription.outcome.name,
+        price: `$${subscription.outcome.price}`,
+        slaDays: subscription.outcome.slaDays,
+        appUrl: APP_URL,
+      },
   });
 
   return subscription;

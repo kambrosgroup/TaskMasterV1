@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { TaskStatus, PaymentStatus } from "@/generated/prisma";
 import { addJob } from "@/lib/queue";
+import { APP_URL } from "@/lib/env";
+import { logAudit } from "@/lib/audit";
+import { recordPromptFeedback } from "./ai-prompts";
 
 export interface QaValidationResult {
   valid: boolean;
@@ -85,6 +88,14 @@ export async function processQaDecision(
     },
   });
 
+  await logAudit({
+    userId: reviewerId,
+    action: "QA_REVIEW_SUBMITTED",
+    entityType: "TASK",
+    entityId: task.id,
+    metadata: { decision, notes, statusAtDecision: task.status } as Record<string, unknown>,
+  });
+
   if (decision === "approved") {
     // Mark task completed
     const updatedTask = await prisma.task.update({
@@ -102,6 +113,26 @@ export async function processQaDecision(
         paymentId: payment.id,
         taskId: task.id,
       });
+
+      await logAudit({
+        userId: reviewerId,
+        action: "PAYMENT_RELEASED",
+        entityType: "PAYMENT",
+        entityId: payment.id,
+        metadata: { taskId: task.id, amount: payment.amount } as Record<string, unknown>,
+      });
+    }
+
+    // Record prompt feedback: if AI was used and task approved, the prompt was helpful.
+    const promptId = (task.aiSuggestions as Record<string, unknown> | null)?.promptId as string | undefined;
+    if (promptId) {
+      await recordPromptFeedback({
+        promptId,
+        taskId: task.id,
+        wasHelpful: true,
+        rating: 4,
+        metadata: { source: "qa_approval", reviewerId },
+      }).catch((err) => console.error("Failed to record prompt feedback:", err));
     }
 
     // Notify client
@@ -112,7 +143,7 @@ export async function processQaDecision(
         taskName: task.outcome.name,
         taskId: task.id,
         completedAt: updatedTask.completedAt?.toISOString() || new Date().toISOString(),
-        appUrl: process.env.NEXT_PUBLIC_APP_URL,
+        appUrl: APP_URL,
       },
     });
 
@@ -138,9 +169,22 @@ export async function processQaDecision(
         taskId: task.id,
         qaNotes: notes || "No notes provided",
         retryCount: subscription.retryCount,
-        appUrl: process.env.NEXT_PUBLIC_APP_URL,
+        appUrl: APP_URL,
       },
     });
+
+    // Record prompt feedback: if AI was used and task rejected, the prompt was not helpful.
+    const promptId = (task.aiSuggestions as Record<string, unknown> | null)?.promptId as string | undefined;
+    if (promptId) {
+      await recordPromptFeedback({
+        promptId,
+        taskId: task.id,
+        wasHelpful: false,
+        rating: 2,
+        suggestions: notes || "QA rejected task output",
+        metadata: { source: "qa_rejection", reviewerId },
+      }).catch((err) => console.error("Failed to record prompt feedback:", err));
+    }
 
     // Check retry threshold for escalation
     if (subscription.retryCount >= 3) {

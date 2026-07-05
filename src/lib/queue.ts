@@ -1,6 +1,7 @@
 import { Queue, Worker, Job } from "bullmq";
+import { env } from "./env";
 
-const redisConnection = { url: process.env.REDIS_URL || "redis://localhost:6379" };
+const redisConnection = { url: env.REDIS_URL };
 
 export const QUEUE_NAMES = {
   TASK_CREATION: "task-creation",
