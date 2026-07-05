@@ -1,0 +1,436 @@
+// Task Master - Complete Database Schema
+// Unified PostgreSQL database replacing Airtable, Memberstack, and all external data stores
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CLIENT
+  OPERATOR
+  QA_REVIEWER
+  ADMIN
+  OUTCOME_DESIGNER
+  API_CONSUMER
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  PENDING
+  EXPIRED
+}
+
+enum TaskStatus {
+  PENDING
+  ASSIGNED
+  IN_PROGRESS
+  AI_PROCESSING
+  AWAITING_REVIEW
+  QA_REVIEW
+  COMPLETED
+  FAILED
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  HELD
+  RELEASED
+  REFUNDED
+  FAILED
+}
+
+enum TaskCategory {
+  DEMAND_GEN
+  CREATIVE
+  FIN_OPS
+  LEGAL
+  REV_OPS
+  OTHER
+}
+
+enum EscalationType {
+  SLA_BREACH
+  RETRY_EXCEEDED
+  QUALITY_FAILURE
+  SYSTEM_ERROR
+  MANUAL
+}
+
+enum EscalationSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  TASK_REWORK
+  QA_REQUIRED
+  SLA_WARNING
+  SLA_BREACHED
+  PAYMENT_RELEASED
+  SUBSCRIPTION_CREATED
+  BILLING_INVOICE
+  ESCALATION_CREATED
+  SYSTEM_ALERT
+}
+
+enum QueuePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum QueueSlaStatus {
+  ON_TRACK
+  AT_RISK
+  OVERDUE
+}
+
+// ─────────────────────────────────────────────────────────────
+// CORE MODELS
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  name           String?
+  role           UserRole @default(CLIENT)
+  passwordHash   String?
+  image          String?
+  profile        Json?
+  podAssignmentId String?
+  podAssignment  Pod?     @relation("UserPodAssignment", fields: [podAssignmentId], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  subscriptions  Subscription[]
+  operator       Operator?
+  accounts       Account[]
+  sessions       Session[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  assignedTasks  Task[]     @relation("TaskOperator")
+  qaTasks        Task[]     @relation("TaskQAReviewer")
+  ownedPods      Pod[]      @relation("PodOwner")
+  feedback       ClientFeedback[]
+
+  @@map("users")
+}
+
+model Outcome {
+  id             String       @id @default(cuid())
+  name           String
+  category       TaskCategory
+  price          Decimal      @db.Decimal(10, 2)
+  slaDays        Int
+  description    String       @db.Text
+  requiredFields Json?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Relations
+  subscriptions  Subscription[]
+  pods           Pod[]
+  tasks          Task[]
+  feedback       ClientFeedback[]
+  performance    OutcomePerformance?
+
+  @@map("outcomes")
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String
+  outcomeId            String
+  status               SubscriptionStatus @default(PENDING)
+  retryCount           Int                @default(0)
+  stripeSubscriptionId String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  // Relations
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outcome              Outcome            @relation(fields: [outcomeId], references: [id])
+  tasks                Task[]
+  payments             Payment[]
+
+  @@map("subscriptions")
+}
+
+model Task {
+  id             String     @id @default(cuid())
+  subscriptionId String
+  status         TaskStatus @default(PENDING)
+  result         Json?
+  aiSuggestions  Json?
+  assignedPodId  String?
+  operatorId     String?
+  qaReviewerId   String?
+  createdAt      DateTime   @default(now())
+  completedAt    DateTime?
+  slaDeadline    DateTime
+  updatedAt      DateTime   @updatedAt
+
+  // Relations
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  assignedPod    Pod?         @relation(fields: [assignedPodId], references: [id])
+  operator       User?        @relation("TaskOperator", fields: [operatorId], references: [id])
+  qaReviewer     User?        @relation("TaskQAReviewer", fields: [qaReviewerId], references: [id])
+  outcome        Outcome?     @relation(fields: [outcomeId], references: [id])
+  outcomeId      String?
+  queue          Queue?
+  payments       Payment[]
+  escalations    Escalation[]
+  qaLogs         QaExecutionLog[]
+  feedback       ClientFeedback?
+
+  @@map("tasks")
+}
+
+model Pod {
+  id             String   @id @default(cuid())
+  name           String
+  operatorId     String?
+  maxLoad        Int      @default(10)
+  currentLoad    Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  operator       User?    @relation("PodOwner", fields: [operatorId], references: [id])
+  specializations Outcome[]
+  tasks          Task[]
+  users          User[]   @relation("UserPodAssignment")
+
+  @@map("pods")
+}
+
+model Payment {
+  id                   String        @id @default(cuid())
+  subscriptionId       String
+  taskId               String?
+  amount               Decimal       @db.Decimal(10, 2)
+  status               PaymentStatus @default(PENDING)
+  stripePaymentIntentId String?
+  releasedAt           DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  // Relations
+  subscription         Subscription  @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  task                 Task?         @relation(fields: [taskId], references: [id])
+
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────────────────────
+// SUPPORTING MODELS
+// ─────────────────────────────────────────────────────────────
+
+model Queue {
+  id           String         @id @default(cuid())
+  taskId       String         @unique
+  priority     QueuePriority  @default(NORMAL)
+  podAffinity  String?
+  slaStatus    QueueSlaStatus @default(ON_TRACK)
+  queuedAt     DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  // Relations
+  task         Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("queue")
+}
+
+model Operator {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  certifications      Json?
+  shiftSchedule       Json?
+  performanceMetrics  Json?
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  // Relations
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("operators")
+}
+
+model Escalation {
+  id          String             @id @default(cuid())
+  taskId      String
+  type        EscalationType
+  severity    EscalationSeverity @default(MEDIUM)
+  context     Json?
+  resolvedAt  DateTime?
+  resolvedBy  String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  // Relations
+  task        Task               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("escalations")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String           @db.Text
+  read      Boolean          @default(false)
+  metadata  Json?
+  createdAt DateTime         @default(now())
+
+  // Relations
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  id            String   @id @default(cuid())
+  eventTrigger  String   @unique
+  subject       String
+  body          String   @db.Text
+  recipientRole UserRole
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("notification_templates")
+}
+
+model QaExecutionLog {
+  id          String   @id @default(cuid())
+  taskId      String
+  reviewerId  String?
+  decision    String
+  notes       String?  @db.Text
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("qa_execution_logs")
+}
+
+model ClientFeedback {
+  id          String   @id @default(cuid())
+  taskId      String   @unique
+  userId      String
+  outcomeId   String
+  rating      Int?
+  comment     String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  // Relations
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id])
+  outcome     Outcome  @relation(fields: [outcomeId], references: [id])
+
+  @@map("client_feedback")
+}
+
+model OutcomePerformance {
+  id              String   @id @default(cuid())
+  outcomeId       String   @unique
+  totalTasks      Int      @default(0)
+  completedTasks  Int      @default(0)
+  failedTasks     Int      @default(0)
+  avgCompletionTime Float?
+  avgRating       Float?
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  outcome         Outcome  @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+
+  @@map("outcome_performance")
+}
+
+// ─────────────────────────────────────────────────────────────
+// AUTH.JS (NEXTAUTH) MODELS
+// ─────────────────────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  // Relations
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  // Relations
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}

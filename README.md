@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Task Master
 
-## Getting Started
+A unified task orchestration platform built with Next.js, PostgreSQL, and BullMQ.
 
-First, run the development server:
+## Overview
+
+Task Master replaces fragmented no-code integrations (Webflow, Airtable, Make.com, Memberstack, Slack) with a single unified codebase. It provides:
+
+- **Client Portal** — Browse outcomes, manage subscriptions, track tasks
+- **Operator Dashboard** — View assigned tasks, submit work, see AI suggestions
+- **QA Review Portal** — Review operator submissions, approve/reject
+- **Admin Panel** — Manage users, pods, outcomes, escalations, analytics
+- **Automation Engine** — 5 core flows powered by BullMQ workers
+- **AI Integration** — OpenAI-powered routing, drafting, research, and assist
+- **Payment Processing** — Stripe integration for subscriptions and payment release
+- **Notification System** — In-app notifications + email via Resend
+
+## Quick Start
 
 ```bash
+# Start PostgreSQL + Redis
+docker-compose up -d
+
+# Install dependencies
+npm install
+
+# Configure environment
+cp .env.example .env
+
+# Generate Prisma client and run migrations
+npm run db:generate
+npm run db:migrate
+
+# Seed database with demo data
+npm run db:seed
+
+# Start workers (separate terminal)
+npm run worker
+
+# Start dev server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Demo Accounts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+All accounts use password: `password123`
 
-## Learn More
+- `admin@taskmaster.com` — Admin
+- `operator1@taskmaster.com` — Operator (Demand Gen)
+- `operator2@taskmaster.com` — Operator (Fin Ops)
+- `operator3@taskmaster.com` — Operator (Rev Ops)
+- `qa@taskmaster.com` — QA Reviewer
+- `client@taskmaster.com` — Client
+- `designer@taskmaster.com` — Outcome Designer
 
-To learn more about Next.js, take a look at the following resources:
+## Documentation
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- [Architecture](docs/architecture.md)
+- [Setup Guide](docs/setup.md)
+- [API Reference](docs/api-reference.md)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+- `npm run dev` — Start Next.js dev server
+- `npm run build` — Build for production
+- `npm run worker` — Start BullMQ workers
+- `npm run db:generate` — Generate Prisma client
+- `npm run db:migrate` — Run database migrations
+- `npm run db:seed` — Seed database
+- `npm run db:studio` — Open Prisma Studio
+- `npm test` — Run unit tests
+- `npm run test:e2e` — Run E2E tests
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## License
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Private — for Task Master project use only.
