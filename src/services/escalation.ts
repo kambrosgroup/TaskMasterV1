@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { EscalationType, EscalationSeverity } from "@/generated/prisma";
+import type { Prisma } from "@/generated/prisma";
 import { analyzeEscalation } from "@/lib/openai";
 import { addJob } from "@/lib/queue";
 
@@ -47,7 +48,7 @@ export async function createEscalation({
       taskId,
       type,
       severity: finalSeverity,
-      context: context || {},
+      context: (context || {}) as Prisma.InputJsonValue,
     },
   });
 

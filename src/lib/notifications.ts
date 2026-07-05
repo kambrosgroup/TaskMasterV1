@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { sendEmail, renderTemplate } from "./email";
 import { NotificationType, UserRole } from "@/generated/prisma";
+import type { Prisma } from "@/generated/prisma";
 
 export async function createNotification({
   userId,
@@ -13,7 +14,7 @@ export async function createNotification({
   type: NotificationType;
   title: string;
   message: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Prisma.InputJsonValue;
 }) {
   return prisma.notification.create({
     data: {
@@ -21,7 +22,7 @@ export async function createNotification({
       type,
       title,
       message,
-      metadata: metadata || {},
+      metadata: metadata ?? {},
     },
   });
 }
@@ -78,7 +79,7 @@ export async function notifyRole({
   type: NotificationType;
   title: string;
   message: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Prisma.InputJsonValue;
   eventTrigger?: string;
   variables?: Record<string, string | number | undefined>;
 }) {

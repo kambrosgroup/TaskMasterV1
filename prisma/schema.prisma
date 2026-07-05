@@ -129,6 +129,7 @@ model User {
   auditLogs      AuditLog[]
   assignedTasks  Task[]     @relation("TaskOperator")
   qaTasks        Task[]     @relation("TaskQAReviewer")
+  qaLogs         QaExecutionLog[] @relation("QaLogReviewer")
   ownedPods      Pod[]      @relation("PodOwner")
   feedback       ClientFeedback[]
 
@@ -137,7 +138,7 @@ model User {
 
 model Outcome {
   id             String       @id @default(cuid())
-  name           String
+  name           String       @unique
   category       TaskCategory
   price          Decimal      @db.Decimal(10, 2)
   slaDays        Int
@@ -208,7 +209,7 @@ model Task {
 
 model Pod {
   id             String   @id @default(cuid())
-  name           String
+  name           String   @unique
   operatorId     String?
   maxLoad        Int      @default(10)
   currentLoad    Int      @default(0)
@@ -352,6 +353,7 @@ model QaExecutionLog {
 
   // Relations
   task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  reviewer    User?    @relation("QaLogReviewer", fields: [reviewerId], references: [id])
 
   @@map("qa_execution_logs")
 }

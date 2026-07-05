@@ -21,7 +21,7 @@ export async function generateAiDraft(category: TaskCategoryForAI, context: Reco
 
   return {
     content: response.choices[0]?.message?.content || "",
-    usage: response.usage,
+    usage: response.usage ? JSON.parse(JSON.stringify(response.usage)) : undefined,
   };
 }
 
@@ -42,7 +42,7 @@ export async function generateAiAssist(category: TaskCategoryForAI, humanWork: s
   const content = response.choices[0]?.message?.content || "{}";
   return {
     content: JSON.parse(content),
-    usage: response.usage,
+    usage: response.usage ? JSON.parse(JSON.stringify(response.usage)) : undefined,
   };
 }
 
@@ -63,7 +63,7 @@ export async function generateAiResearch(category: TaskCategoryForAI, context: R
   const content = response.choices[0]?.message?.content || "{}";
   return {
     content: JSON.parse(content),
-    usage: response.usage,
+    usage: response.usage ? JSON.parse(JSON.stringify(response.usage)) : undefined,
   };
 }
 
@@ -84,7 +84,7 @@ export async function analyzeEscalation(taskContext: Record<string, unknown>) {
   const content = response.choices[0]?.message?.content || "{}";
   return {
     content: JSON.parse(content),
-    usage: response.usage,
+    usage: response.usage ? JSON.parse(JSON.stringify(response.usage)) : undefined,
   };
 }
 

@@ -90,7 +90,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     await addJob("notifications", "notify-admin", {
       eventTrigger: "qa_required",
       variables: {
-        taskName: task.outcome.name,
+        taskName: task.outcome?.name ?? "Unnamed Task",
         taskId: task.id,
         operatorName: session.user.name || "Operator",
         appUrl: process.env.NEXT_PUBLIC_APP_URL,

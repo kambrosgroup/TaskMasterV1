@@ -47,10 +47,10 @@ export async function POST(req: NextRequest) {
       }
 
       case "invoice.payment_succeeded": {
-        const invoice = event.data.object;
+        const invoice = event.data.object as { subscription?: string | null };
         if (invoice.subscription) {
           await prisma.subscription.updateMany({
-            where: { stripeSubscriptionId: invoice.subscription as string },
+            where: { stripeSubscriptionId: invoice.subscription },
             data: { status: SubscriptionStatus.ACTIVE },
           });
         }
@@ -58,10 +58,10 @@ export async function POST(req: NextRequest) {
       }
 
       case "invoice.payment_failed": {
-        const invoice = event.data.object;
+        const invoice = event.data.object as { subscription?: string | null };
         if (invoice.subscription) {
           await prisma.subscription.updateMany({
-            where: { stripeSubscriptionId: invoice.subscription as string },
+            where: { stripeSubscriptionId: invoice.subscription },
             data: { status: SubscriptionStatus.PENDING },
           });
         }

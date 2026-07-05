@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import type { Prisma } from "@/generated/prisma";
 
 export async function logAudit({
   userId,
@@ -11,7 +12,7 @@ export async function logAudit({
   action: string;
   entityType: string;
   entityId: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Prisma.InputJsonValue;
 }) {
   return prisma.auditLog.create({
     data: {
@@ -19,7 +20,7 @@ export async function logAudit({
       action,
       entityType,
       entityId,
-      metadata: metadata || {},
+      metadata: metadata ?? {},
     },
   });
 }

@@ -1,20 +1,13 @@
+import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import { UserRole } from "@/generated/prisma";
+import { authConfig, roleRoutes, type UserRole } from "@/lib/auth.config";
 
-const roleRoutes: Record<UserRole, string[]> = {
-  [UserRole.CLIENT]: ["/portal", "/api/portal"],
-  [UserRole.OPERATOR]: ["/operator", "/api/operator"],
-  [UserRole.QA_REVIEWER]: ["/qa", "/api/qa"],
-  [UserRole.ADMIN]: ["/admin", "/api/admin"],
-  [UserRole.OUTCOME_DESIGNER]: ["/admin/outcomes", "/api/admin/outcomes"],
-  [UserRole.API_CONSUMER]: ["/api"],
-};
+const { auth } = NextAuth(authConfig);
 
 export default auth((req) => {
   const { nextUrl } = req;
   const isLoggedIn = !!req.auth;
-  const userRole = req.auth?.user?.role;
+  const userRole = req.auth?.user?.role as UserRole | undefined;
 
   const isAuthPage = nextUrl.pathname.startsWith("/login") || nextUrl.pathname === "/";
   const isApiAuthRoute = nextUrl.pathname.startsWith("/api/auth");

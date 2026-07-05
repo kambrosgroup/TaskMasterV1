@@ -1,19 +1,19 @@
 import Stripe from "stripe";
 
 export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
-  apiVersion: "2025-06-30.basil",
+  apiVersion: "2026-06-24.dahlia",
   typescript: true,
 });
 
 export async function createStripeProductFromOutcome(outcome: {
   id: string;
   name: string;
-  description: string;
+  description?: string;
   price: number;
 }) {
   const product = await stripe.products.create({
     name: outcome.name,
-    description: outcome.description,
+    description: outcome.description ?? undefined,
     metadata: { outcomeId: outcome.id },
   });
 

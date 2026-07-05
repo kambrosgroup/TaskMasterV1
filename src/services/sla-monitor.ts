@@ -48,7 +48,7 @@ export async function checkOverdueTasks() {
     await addJob("notifications", "notify-admin", {
       eventTrigger: "sla_breached",
       variables: {
-        taskName: task.outcome.name,
+        taskName: task.outcome?.name ?? "Unnamed Task",
         taskId: task.id,
         slaDeadline: task.slaDeadline.toISOString(),
         operatorName: task.operator?.name || "Unassigned",
@@ -62,7 +62,7 @@ export async function checkOverdueTasks() {
         userId: task.operatorId,
         eventTrigger: "sla_breached",
         variables: {
-          taskName: task.outcome.name,
+          taskName: task.outcome?.name ?? "Unnamed Task",
           taskId: task.id,
           slaDeadline: task.slaDeadline.toISOString(),
           appUrl: process.env.NEXT_PUBLIC_APP_URL,

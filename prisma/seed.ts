@@ -1,7 +1,13 @@
-import { PrismaClient, UserRole, TaskCategory, SubscriptionStatus } from "../src/generated/prisma";
+import { PrismaClient, UserRole, TaskCategory, SubscriptionStatus } from "@/generated/prisma";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const connectionString = process.env.DATABASE_URL;
+const pool = new Pool({ connectionString });
+const adapter = new PrismaPg(pool);
+
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("🌱 Seeding database...");

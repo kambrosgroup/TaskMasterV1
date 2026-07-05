@@ -1,9 +1,6 @@
 import { Queue, Worker, Job } from "bullmq";
-import IORedis from "ioredis";
 
-const redisConnection = new IORedis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
+const redisConnection = { url: process.env.REDIS_URL || "redis://localhost:6379" };
 
 export const QUEUE_NAMES = {
   TASK_CREATION: "task-creation",
@@ -16,18 +13,36 @@ export const QUEUE_NAMES = {
   ESCALATION: "escalation",
 } as const;
 
-export const queues = {
-  taskCreation: new Queue(QUEUE_NAMES.TASK_CREATION, { connection: redisConnection }),
-  taskRouting: new Queue(QUEUE_NAMES.TASK_ROUTING, { connection: redisConnection }),
-  qaReview: new Queue(QUEUE_NAMES.QA_REVIEW, { connection: redisConnection }),
-  slaMonitor: new Queue(QUEUE_NAMES.SLA_MONITOR, { connection: redisConnection }),
-  billingCycle: new Queue(QUEUE_NAMES.BILLING_CYCLE, { connection: redisConnection }),
-  notifications: new Queue(QUEUE_NAMES.NOTIFICATIONS, { connection: redisConnection }),
-  podAssignment: new Queue(QUEUE_NAMES.POD_ASSIGNMENT, { connection: redisConnection }),
-  escalation: new Queue(QUEUE_NAMES.ESCALATION, { connection: redisConnection }),
-};
+// Public camelCase aliases for the queue names used throughout the app.
+const QUEUE_NAME_MAP = {
+  taskCreation: "TASK_CREATION",
+  taskRouting: "TASK_ROUTING",
+  qaReview: "QA_REVIEW",
+  slaMonitor: "SLA_MONITOR",
+  billingCycle: "BILLING_CYCLE",
+  notifications: "NOTIFICATIONS",
+  podAssignment: "POD_ASSIGNMENT",
+  escalation: "ESCALATION",
+} as const;
 
-export type QueueName = keyof typeof queues;
+export type QueueName = keyof typeof QUEUE_NAME_MAP;
+
+// Lazy queue initialization to avoid Redis connections during build/static generation.
+const queueInstances: Partial<Record<keyof typeof QUEUE_NAMES, Queue>> = {};
+
+function getQueue(name: QueueName): Queue {
+  const internalName = QUEUE_NAME_MAP[name];
+  if (!queueInstances[internalName]) {
+    queueInstances[internalName] = new Queue(QUEUE_NAMES[internalName], { connection: redisConnection });
+  }
+  return queueInstances[internalName];
+}
+
+export const queues = new Proxy({} as Record<QueueName, Queue>, {
+  get(_, name: string) {
+    return getQueue(name as QueueName);
+  },
+});
 
 export async function addJob<T>(
   queueName: QueueName,
@@ -35,7 +50,7 @@ export async function addJob<T>(
   data: T,
   opts?: Parameters<Queue["add"]>[2]
 ) {
-  const queue = queues[queueName];
+  const queue = getQueue(queueName);
   return queue.add(jobName, data, opts);
 }
 

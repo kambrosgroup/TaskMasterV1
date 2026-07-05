@@ -10,7 +10,7 @@ const outcomeSchema = z.object({
   price: z.number().min(1),
   slaDays: z.number().int().min(1),
   description: z.string().min(1),
-  requiredFields: z.record(z.string()).default({}),
+  requiredFields: z.record(z.string(), z.string()).default({}),
 });
 
 export async function GET(req: NextRequest) {
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const parsed = outcomeSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.errors }, { status: 400 });
+    return NextResponse.json({ error: parsed.error.issues }, { status: 400 });
   }
 
   const outcome = await prisma.outcome.create({

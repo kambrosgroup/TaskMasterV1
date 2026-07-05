@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { generateAiDraft, generateAiAssist, generateAiResearch, TaskCategoryForAI } from "@/lib/openai";
 import { addJob } from "@/lib/queue";
 import { TaskCategory, TaskStatus } from "@/generated/prisma";
+import type { Prisma } from "@/generated/prisma";
 
 export function mapCategoryToAiCategory(category: TaskCategory): TaskCategoryForAI {
   const mapping: Record<TaskCategory, TaskCategoryForAI> = {
@@ -25,7 +26,8 @@ export async function routeTask(taskId: string) {
     throw new Error("Task or outcome not found");
   }
 
-  const category = task.outcome.category;
+  const taskWithOutcome = task as typeof task & { outcome: NonNullable<typeof task.outcome> };
+  const category = taskWithOutcome.outcome.category;
   const aiCategory = mapCategoryToAiCategory(category);
   const context = {
     taskId: task.id,
@@ -39,15 +41,15 @@ export async function routeTask(taskId: string) {
   switch (category) {
     case TaskCategory.DEMAND_GEN:
     case TaskCategory.CREATIVE:
-      return await handleDemandGenCreativePath(task, aiCategory, context);
+      return await handleDemandGenCreativePath(taskWithOutcome, aiCategory, context);
 
     case TaskCategory.FIN_OPS:
     case TaskCategory.LEGAL:
-      return await handleFinOpsLegalPath(task, aiCategory, context);
+      return await handleFinOpsLegalPath(taskWithOutcome, aiCategory, context);
 
     case TaskCategory.REV_OPS:
     case TaskCategory.OTHER:
-      return await handleRevOpsOtherPath(task, aiCategory, context);
+      return await handleRevOpsOtherPath(taskWithOutcome, aiCategory, context);
 
     default:
       throw new Error(`Unsupported task category: ${category}`);
@@ -184,11 +186,11 @@ export async function runAiAssistForTask(taskId: string, humanWork: string) {
     where: { id: task.id },
     data: {
       aiSuggestions: {
-        ...(task.aiSuggestions as Record<string, unknown>),
+        ...((task.aiSuggestions ?? {}) as Record<string, unknown>),
         assist: aiResult.content,
         usage: aiResult.usage,
         generatedAt: new Date().toISOString(),
-      },
+      } as Prisma.InputJsonValue,
     },
   });
 
