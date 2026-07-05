@@ -6,7 +6,7 @@ const { auth } = NextAuth(authConfig);
 
 export default auth((req) => {
   const { nextUrl } = req;
-  const isLoggedIn = !!req.auth;
+  const isLoggedIn = !!req.auth?.user?.id;
   const userRole = req.auth?.user?.role as UserRole | undefined;
 
   const isAuthPage = nextUrl.pathname.startsWith("/login") || nextUrl.pathname === "/";
