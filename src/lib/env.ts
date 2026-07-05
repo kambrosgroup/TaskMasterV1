@@ -50,7 +50,15 @@ const baseEnvSchema = z.object({
 
   // Email
   RESEND_API_KEY: z.string().startsWith("re_"),
-  EMAIL_FROM: z.string().email().default("Task Master <noreply@taskmaster.app>"),
+  // Resend supports both "email@example.com" and "Name <email@example.com>" formats.
+  EMAIL_FROM: z
+    .string()
+    .refine(
+      (value) =>
+        /^[^<>\s]+@[^<>\s]+$/.test(value) || /^[^<>]+<[^<>\s]+@[^<>\s]+>$/.test(value),
+      { message: "Must be a valid email or 'Name <email>' format" }
+    )
+    .default("Task Master <noreply@taskmaster.app>"),
 
   // Security
   ENABLE_RATE_LIMIT: z.coerce.boolean().default(true),
